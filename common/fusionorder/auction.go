@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -43,9 +44,13 @@ type GasCostConfig struct {
 
 // NewAuctionDetails creates validated AuctionDetails
 func NewAuctionDetails(startTime, duration, initialRateBump uint32, points []AuctionPoint, gasCost GasCostConfig) (*AuctionDetails, error) {
-	if gasCost.GasBumpEstimate > constants.Uint24Max || gasCost.GasPriceEstimate > constants.Uint32Max ||
-		startTime > constants.Uint32Max || duration > constants.Uint24Max || initialRateBump > constants.Uint24Max {
+	if gasCost.GasBumpEstimate > constants.Uint24Max || duration > constants.Uint24Max || initialRateBump > constants.Uint24Max {
 		return nil, errors.New("values exceed limits")
+	}
+	for i, point := range points {
+		if point.Coefficient > constants.Uint24Max {
+			return nil, fmt.Errorf("points[%d].coefficient exceeds uint24", i)
+		}
 	}
 
 	return &AuctionDetails{
@@ -272,10 +277,18 @@ var CalcAuctionStartTimeFunc func(uint32, uint32) uint32 = CalcAuctionStartTime
 // This is shared between fusion and fusionplus packages
 func CreateAuctionDetailsFromParams(params CreateAuctionDetailsParams) (*AuctionDetails, error) {
 	pointsFixed := make([]AuctionPoint, 0)
-	for _, point := range params.Points {
+	for i, point := range params.Points {
+		coefficient, err := auctionUint("coefficient", point.Coefficient, constants.Uint24Max)
+		if err != nil {
+			return nil, fmt.Errorf("points[%d]: %w", i, err)
+		}
+		delay, err := auctionUint("delay", point.Delay, math.MaxUint16)
+		if err != nil {
+			return nil, fmt.Errorf("points[%d]: %w", i, err)
+		}
 		pointsFixed = append(pointsFixed, AuctionPoint{
-			Coefficient: uint32(point.Coefficient),
-			Delay:       uint16(point.Delay),
+			Coefficient: coefficient,
+			Delay:       uint16(delay),
 		})
 	}
 
@@ -284,16 +297,51 @@ func CreateAuctionDetailsFromParams(params CreateAuctionDetailsParams) (*Auction
 		return nil, fmt.Errorf("failed to parse gas price estimate: %w", err)
 	}
 
+	gasBump, err := auctionUint("gasBumpEstimate", params.GasCost.GasBumpEstimate, constants.Uint24Max)
+	if err != nil {
+		return nil, err
+	}
 	gasCostFixed := GasCostConfig{
-		GasBumpEstimate:  uint32(params.GasCost.GasBumpEstimate),
+		GasBumpEstimate:  gasBump,
 		GasPriceEstimate: uint32(gasPriceEstimateFixed),
 	}
 
-	return &AuctionDetails{
-		StartTime:       CalcAuctionStartTimeFunc(uint32(params.StartAuctionIn), uint32(params.AdditionalWaitPeriod)),
-		Duration:        uint32(params.AuctionDuration),
-		InitialRateBump: uint32(params.InitialRateBump),
-		Points:          pointsFixed,
-		GasCost:         gasCostFixed,
-	}, nil
+	return newAuctionDetailsFromQuote(params.StartAuctionIn, params.AdditionalWaitPeriod, params.AuctionDuration,
+		params.InitialRateBump, pointsFixed, gasCostFixed, CalcAuctionStartTimeFunc)
+}
+
+func auctionUint(field string, value float32, max uint32) (uint32, error) {
+	number := float64(value)
+	if !(number >= 0 && number <= float64(max)) || math.Trunc(number) != number {
+		return 0, fmt.Errorf("%s must be an integer between 0 and %d, got %v", field, max, value)
+	}
+	return uint32(number), nil
+}
+
+func newAuctionDetailsFromQuote(startAuctionIn, additionalWaitPeriod, auctionDuration, initialRateBump float32,
+	points []AuctionPoint, gasCost GasCostConfig, calcStartTime func(uint32, uint32) uint32,
+) (*AuctionDetails, error) {
+	startDelay, err := auctionUint("startAuctionIn", startAuctionIn, constants.Uint32Max)
+	if err != nil {
+		return nil, err
+	}
+	wait, err := auctionUint("additionalWaitPeriod", additionalWaitPeriod, constants.Uint32Max)
+	if err != nil {
+		return nil, err
+	}
+	duration, err := auctionUint("auctionDuration", auctionDuration, constants.Uint24Max)
+	if err != nil {
+		return nil, err
+	}
+	rateBump, err := auctionUint("initialRateBump", initialRateBump, constants.Uint24Max)
+	if err != nil {
+		return nil, err
+	}
+
+	startTime := calcStartTime(startDelay, wait)
+	// An unsigned start timestamp cannot be smaller than the sum of its delays.
+	if uint64(startTime) < uint64(startDelay)+uint64(wait) {
+		return nil, errors.New("auction start time exceeds uint32")
+	}
+	return NewAuctionDetails(startTime, duration, rateBump, points, gasCost)
 }

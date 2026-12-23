@@ -119,13 +119,8 @@ func CreateAuctionDetailsFromPreset(preset *PresetData, additionalWaitPeriod flo
 		}
 	}
 
-	return &AuctionDetails{
-		StartTime:       CalcAuctionStartTime(uint32(preset.StartAuctionIn), uint32(additionalWaitPeriod)),
-		Duration:        uint32(preset.AuctionDuration),
-		InitialRateBump: uint32(preset.InitialRateBump),
-		Points:          points,
-		GasCost:         preset.GasCost,
-	}, nil
+	return newAuctionDetailsFromQuote(preset.StartAuctionIn, additionalWaitPeriod, preset.AuctionDuration,
+		preset.InitialRateBump, points, preset.GasCost, CalcAuctionStartTime)
 }
 
 // ParseGasPriceEstimate parses a gas price estimate string to uint32
