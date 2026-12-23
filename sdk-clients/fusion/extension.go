@@ -2,6 +2,7 @@ package fusion
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 
@@ -174,10 +175,20 @@ type BuildAmountGetterDataParams struct {
 	ResolvingStartTime  *big.Int
 }
 
+func validateAuctionPointCount(count int) error {
+	if count > math.MaxUint8 {
+		return fmt.Errorf("Fusion auctions support at most %d points, got %d", math.MaxUint8, count)
+	}
+	return nil
+}
+
 func BuildAmountGetterData(params *BuildAmountGetterDataParams, forAmountGetters bool) (string, error) {
 	bytes := bytesbuilder.New()
 
 	if forAmountGetters {
+		if err := validateAuctionPointCount(len(params.AuctionDetails.Points)); err != nil {
+			return "", err
+		}
 		err := bytes.AddBytes(params.AuctionDetails.Encode())
 		if err != nil {
 			return "", fmt.Errorf("failed to add auction details: %w", err)
