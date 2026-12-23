@@ -177,7 +177,7 @@ type BuildAmountGetterDataParams struct {
 
 func validateAuctionPointCount(count int) error {
 	if count > math.MaxUint8 {
-		return fmt.Errorf("Fusion auctions support at most %d points, got %d", math.MaxUint8, count)
+		return fmt.Errorf("expected at most %d points in a Fusion auction, got %d", math.MaxUint8, count)
 	}
 	return nil
 }
