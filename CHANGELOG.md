@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Reject auction parameters that cannot be encoded exactly when building Fusion and Fusion+ orders from quotes or presets.
+- Reject Fusion auctions with more than 255 curve points before encoding the amount getter.
+
 ## [v5.1.0] - 2026-09-03
 
 ### Added

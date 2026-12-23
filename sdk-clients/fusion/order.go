@@ -196,6 +196,9 @@ func getPreset(presets QuotePresets, presetType GetQuoteOutputRecommendedPreset)
 }
 
 func CreateAuctionDetails(preset *Preset, additionalWaitPeriod float32) (*fusionorder.AuctionDetails, error) {
+	if err := validateAuctionPointCount(len(preset.Points)); err != nil {
+		return nil, err
+	}
 	points := make([]fusionorder.AuctionPointInput, len(preset.Points))
 	for i, point := range preset.Points {
 		points[i] = fusionorder.AuctionPointInput{
